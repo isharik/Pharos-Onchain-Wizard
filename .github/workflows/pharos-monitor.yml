@@ -16,7 +16,10 @@ jobs:
         run: |
           test -n "$CRON_URL"
           test -n "$CRON_SECRET"
-          curl --fail --silent --show-error --retry 2 \
-            --request POST "$CRON_URL" \
-            --header "Authorization: Bearer $CRON_SECRET" \
-            --header "Content-Type: application/json"
+          for NETWORK in mainnet atlantic-testnet; do
+            curl --fail --silent --show-error --retry 2 \
+              --request POST "$CRON_URL" \
+              --header "Authorization: Bearer $CRON_SECRET" \
+              --header "X-Pharos-Network: $NETWORK" \
+              --header "Content-Type: application/json"
+          done

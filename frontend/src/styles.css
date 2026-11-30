@@ -251,6 +251,20 @@ header {
   color: #5c718d;
   white-space: nowrap;
 }
+.network-switch { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #647997; }
+.network-switch select {
+  height: 32px;
+  max-width: 180px;
+  padding: 0 28px 0 10px;
+  border: 1px solid #d6e0ef;
+  border-radius: 5px;
+  background: #fff;
+  color: #17345f;
+  font: inherit;
+  cursor: pointer;
+}
+.network-switch select:focus-visible { outline: 2px solid #173ee6; outline-offset: 2px; }
+.network-mismatch { color: #ae5a21; }
 .wallet-button {
   font-size: 11px;
   padding: 7px 10px;
@@ -743,9 +757,7 @@ code {
   .main main {
     padding: 26px 22px;
   }
-  .top-status > span:first-child {
-    display: none;
-  }
+  .network-switch span { display: none; }
   .stats > div {
     padding: 20px 16px;
   }

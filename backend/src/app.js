@@ -9,6 +9,7 @@ import { AppError, safeError } from "./errors.js";
 import { evaluate } from "./modules/policy.js";
 import { authentication } from "./auth.js";
 import { settleX402Payment, x402Ledger } from "./infrastructure/x402.js";
+import { networks } from "./config.js";
 export function createApp(ctx) {
   const app = express();
   const runner = new Runner(ctx),
@@ -64,7 +65,7 @@ export function createApp(ctx) {
     if (req.headers.origin && acceptedOrigins.includes(req.headers.origin)) {
       res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
       res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Pharos-Token");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Pharos-Token, X-Pharos-Network");
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     }
     if (req.method === "OPTIONS") return res.status(204).end();
@@ -148,7 +149,16 @@ export function createApp(ctx) {
     res.json({
       csrf,
       modules: catalog,
+      networkId: ctx.config.networkId,
       network: { ...ctx.config.network, rpc: undefined },
+      networks: Object.entries(networks).map(([id, network]) => ({
+        id,
+        name: network.name,
+        chainId: network.chainId,
+        symbol: network.symbol,
+        explorer: network.explorer,
+        walletRpc: network.rpc,
+      })),
       logo: existsSync(
         fileURLToPath(new URL("../../assets/pharos-logo.jpg", import.meta.url)),
       ),

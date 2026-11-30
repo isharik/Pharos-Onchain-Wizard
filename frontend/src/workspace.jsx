@@ -258,7 +258,7 @@ export default function Workspace({ module, network, account, refresh, health, c
     try {
       return {
         ...initial(),
-        ...JSON.parse(localStorage.getItem(`pharos:${module.id}`) || "{}"),
+        ...JSON.parse(localStorage.getItem(`pharos:${network.chainId}:${module.id}`) || "{}"),
       };
     } catch {
       return initial();
@@ -281,7 +281,11 @@ export default function Workspace({ module, network, account, refresh, health, c
     [demoAmount, setDemoAmount] = useState("0.001"),
     [demoFailure, setDemoFailure] = useState(false),
     [pendingX402, setPendingX402] = useState(() => {
-      try { return JSON.parse(localStorage.getItem("pharos:x402:pending") || "null"); }
+      try {
+        return JSON.parse(localStorage.getItem(`pharos:${network.chainId}:x402:pending`)
+          || (network.chainId === 1672 ? localStorage.getItem("pharos:x402:pending") : null)
+          || "null");
+      }
       catch { return null; }
     });
   const dependencyStatus = (dependency) => {
@@ -308,7 +312,7 @@ export default function Workspace({ module, network, account, refresh, health, c
   }, [module.id]);
   useEffect(() => {
     try {
-      localStorage.setItem(`pharos:${module.id}`, JSON.stringify(values));
+      localStorage.setItem(`pharos:${network.chainId}:${module.id}`, JSON.stringify(values));
     } catch {
       setNotice(
         "Browser storage is unavailable; configuration will not persist locally.",
@@ -329,7 +333,7 @@ export default function Workspace({ module, network, account, refresh, health, c
   }
   function fillSagaDemo() {
     try {
-      if (network.chainId !== 688689) throw new Error("Set PHAROS_NETWORK=atlantic-testnet on the server and reload before preparing this Atlantic run.");
+      if (network.chainId !== 688689) throw new Error("Choose Pharos Atlantic in the network selector before preparing this run.");
       if (!account) throw new Error("Connect your Atlantic wallet first.");
       if (!isAddress(demoContract)) throw new Error("Enter the deployed SagaDemo contract address.");
       const value = toQuantity(parseEther(demoAmount));
@@ -415,7 +419,7 @@ export default function Workspace({ module, network, account, refresh, health, c
       if (!pendingX402) {
         const pending = { endpoint: offer.endpoint, sessionId: offer.sessionId, txHash: transactionHash, payer, offer };
         setPendingX402(pending);
-        try { localStorage.setItem("pharos:x402:pending", JSON.stringify(pending)); }
+        try { localStorage.setItem(`pharos:${network.chainId}:x402:pending`, JSON.stringify(pending)); }
         catch { /* The visible in-memory recovery card still retains the hash. */ }
       }
       let settlement;
@@ -435,7 +439,10 @@ export default function Workspace({ module, network, account, refresh, health, c
         }
       }
       setX402Payments((items) => [settlement, ...items.filter((item) => item.transactionHash !== settlement.transactionHash)]);
-      try { localStorage.removeItem("pharos:x402:pending"); } catch { /* Storage may be disabled. */ }
+      try {
+        localStorage.removeItem(`pharos:${network.chainId}:x402:pending`);
+        if (network.chainId === 1672) localStorage.removeItem("pharos:x402:pending");
+      } catch { /* Storage may be disabled. */ }
       setPendingX402(null);
       setNotice(`${settlement.taskComplete ? "Task complete: both paid resources retrieved. " : "Payment settled. "}${settlement.resource} · transaction ${settlement.transactionHash}`);
       await load();

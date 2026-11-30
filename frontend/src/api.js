@@ -1,7 +1,11 @@
 let token = "";
+let networkId = "";
 const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 export function setToken(value) {
   token = value;
+}
+export function setNetwork(value) {
+  networkId = value || "";
 }
 export async function api(path, body, headers = {}) {
   const response = await fetch(`${apiBase}/api${path}`, {
@@ -9,6 +13,7 @@ export async function api(path, body, headers = {}) {
     headers: {
       "content-type": "application/json",
       "x-pharos-token": token,
+      ...(networkId ? { "x-pharos-network": networkId } : {}),
       ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),

@@ -25,13 +25,7 @@ The OctoBot seller currently implements a Pharos native-transfer x402 scheme. Ot
 1. Open [contracts/SagaDemo.sol](../contracts/SagaDemo.sol) in the repository and copy its source into a new file in Remix IDE.
 2. In Remix, compile with Solidity `0.8.24` or a compatible newer `0.8.x` compiler. Select `SagaDemo`.
 3. In **Deploy & Run Transactions**, choose **Injected Provider** and confirm the wallet is on Pharos Atlantic, chain `688689`. Deploy `SagaDemo` with no constructor arguments and no value. Save the deployed contract address and the deployment transaction link.
-4. Run the app on Atlantic. If `.env` was copied from `.env.example`, change **all three** values below; the example file otherwise pins mainnet RPC and chain ID. Restart the backend and UI. On Vercel, set the same three environment variables in a separate Atlantic preview/project or temporarily in production, then redeploy. Confirm the feature header says **Pharos Atlantic · Chain 688689** before any saga transaction.
-
-   ```dotenv
-   PHAROS_NETWORK=atlantic-testnet
-   PHAROS_RPC_URL=https://atlantic.dplabs-internal.com
-   PHAROS_CHAIN_ID=688689
-   ```
+4. In the app's top bar, select **Pharos Atlantic**. Approve the wallet network switch or add request. No server environment change or redeploy is needed. Confirm the feature header says **Pharos Atlantic · Chain 688689** before any saga transaction.
 
 The fixture escrows a small PHRS amount. Only the wallet that starts a run can advance or recover it. Successful completion refunds the escrow. A failed third step can be compensated in reverse order: `rewind`, then `recover`, which refunds the escrow. Use a small amount such as `0.001` PHRS and keep extra testnet PHRS for gas.
 

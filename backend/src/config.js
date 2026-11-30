@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { resolve, join } from "node:path";
 export const networks = {
   mainnet: {
     name: "Pharos Mainnet",
@@ -58,7 +58,9 @@ export function configFromEnv(env = process.env) {
   const chainId = Number(env.PHAROS_CHAIN_ID || network.chainId);
   if (!Number.isSafeInteger(chainId) || chainId <= 0)
     throw new Error("Invalid chain ID");
-  for (const value of [rpc, env.CHAIN_MCP_URL, env.DOCS_MCP_URL].filter(
+  if (chainId !== network.chainId)
+    throw new Error(`PHAROS_CHAIN_ID must be ${network.chainId} for ${env.PHAROS_NETWORK || "mainnet"}`);
+  for (const value of [rpc, env.CHAIN_MCP_URL, env.CHAIN_MCP_TESTNET_URL, env.DOCS_MCP_URL].filter(
     Boolean,
   )) {
     const u = new URL(value);
@@ -72,6 +74,7 @@ export function configFromEnv(env = process.env) {
       throw new Error("Endpoints require HTTPS or loopback HTTP");
   }
   return {
+    networkId: env.PHAROS_NETWORK || "mainnet",
     network: { ...network, rpc, chainId },
     host,
     vercel: env.VERCEL === "1",
@@ -84,8 +87,12 @@ export function configFromEnv(env = process.env) {
     port: Number(env.PORT || 4317),
     dataDir: resolve(env.DATA_DIR || "data"),
     chainMcp: {
-      url: env.CHAIN_MCP_URL || "https://mcp.pharos.xyz/mcp",
-      token: env.CHAIN_MCP_TOKEN,
+      url: (env.PHAROS_NETWORK || "mainnet") === "mainnet"
+        ? env.CHAIN_MCP_URL || "https://mcp.pharos.xyz/mcp"
+        : env.CHAIN_MCP_TESTNET_URL || undefined,
+      token: (env.PHAROS_NETWORK || "mainnet") === "mainnet"
+        ? env.CHAIN_MCP_TOKEN
+        : env.CHAIN_MCP_TESTNET_TOKEN,
     },
     docsMcp: { url: env.DOCS_MCP_URL, token: env.DOCS_MCP_TOKEN },
     docsTool: env.DOCS_SEARCH_TOOL,
@@ -106,5 +113,36 @@ export function configFromEnv(env = process.env) {
     supabaseUrl: env.SUPABASE_URL,
     supabaseServiceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
     cronSecret: env.CRON_SECRET,
+  };
+}
+
+export function selectedNetwork(value, fallback = "mainnet") {
+  const id = value || fallback;
+  if (typeof id !== "string" || !Object.hasOwn(networks, id))
+    throw new Error("Select mainnet or atlantic-testnet");
+  return id;
+}
+
+export function configForNetwork(base, id, env = process.env) {
+  const selected = selectedNetwork(id, base.networkId);
+  if (selected === base.networkId) return base;
+  const preset = networks[selected];
+  const rpc = selected === "mainnet"
+    ? env.PHAROS_MAINNET_RPC_URL || preset.rpc
+    : env.PHAROS_TESTNET_RPC_URL || preset.rpc;
+  const rpcUrl = new URL(rpc);
+  if (rpcUrl.protocol !== "https:" && !(rpcUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(rpcUrl.hostname)))
+    throw new Error("Network RPC must use HTTPS or loopback HTTP");
+  return {
+    ...base,
+    networkId: selected,
+    network: {
+      ...preset,
+      rpc,
+    },
+    dataDir: join(base.dataDir, selected),
+    chainMcp: selected === "mainnet"
+      ? { url: env.CHAIN_MCP_URL || "https://mcp.pharos.xyz/mcp", token: env.CHAIN_MCP_TOKEN }
+      : { url: env.CHAIN_MCP_TESTNET_URL || undefined, token: env.CHAIN_MCP_TESTNET_TOKEN },
   };
 }

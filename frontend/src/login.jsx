@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { api } from "./api.js";
 export default function Login() {
   const [username, setUsername] = useState("admin"),
     [password, setPassword] = useState(""),
@@ -16,13 +17,7 @@ export default function Login() {
           e.preventDefault();
           setBusy(true);
           try {
-            const r = await fetch("/api/auth/login", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ username, password }),
-            });
-            const body = await r.json();
-            if (!r.ok) throw new Error(body.error.message);
+            await api("/auth/login", { username, password });
             location.reload();
           } catch (e) {
             setError(e.message);

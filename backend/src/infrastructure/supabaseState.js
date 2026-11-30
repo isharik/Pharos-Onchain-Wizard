@@ -6,11 +6,13 @@ const tables = {
   events: { remote: "pharos_events", key: "id" },
   jobs: { remote: "pharos_jobs", key: "id" },
 };
+const TESTNET_PREFIX = "__network__:atlantic-testnet:";
 
 export class SupabaseState {
   constructor(config) {
     this.url = config.supabaseUrl?.replace(/\/$/, "");
     this.key = config.supabaseServiceRoleKey;
+    this.prefix = config.networkId === "atlantic-testnet" ? TESTNET_PREFIX : "";
   }
   get enabled() {
     return !!this.url && !!this.key;
@@ -45,7 +47,7 @@ export class SupabaseState {
     const entries = await Promise.all(
       Object.entries(tables).map(async ([local, table]) => {
         const response = await this.request(`${table.remote}?select=*`);
-        return [local, await response.json()];
+        return [local, this.unpack(local, await response.json())];
       }),
     );
     store.restore(Object.fromEntries(entries));
@@ -55,7 +57,7 @@ export class SupabaseState {
     const snapshot = store.snapshot();
     await Promise.all(
       Object.entries(tables).map(async ([local, table]) => {
-        const rows = snapshot[local];
+        const rows = this.pack(local, snapshot[local]);
         if (!rows.length) return;
         await this.request(`${table.remote}?on_conflict=${table.key}`, {
           method: "POST",
@@ -64,5 +66,30 @@ export class SupabaseState {
         });
       }),
     );
+  }
+  pack(table, rows) {
+    if (!this.prefix) return rows;
+    const primary = tables[table].key;
+    return rows.map((row) => ({
+      ...row,
+      [primary]: this.prefix + row[primary],
+      ...(table === "executions" && row.request_key
+        ? { request_key: this.prefix + row.request_key }
+        : {}),
+    }));
+  }
+  unpack(table, rows) {
+    const primary = tables[table].key;
+    return rows
+      .filter((row) => this.prefix
+        ? row[primary]?.startsWith(this.prefix)
+        : !row[primary]?.startsWith(TESTNET_PREFIX))
+      .map((row) => this.prefix ? {
+        ...row,
+        [primary]: row[primary].slice(this.prefix.length),
+        ...(table === "executions" && row.request_key
+          ? { request_key: row.request_key.slice(this.prefix.length) }
+          : {}),
+      } : row);
   }
 }

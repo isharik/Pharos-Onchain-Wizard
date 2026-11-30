@@ -21,7 +21,9 @@ export function authentication(app, ctx) {
   const config = ctx.config;
   const enabled = !!config.adminHash;
   const attempts = new Map();
-  const cookieName = "pharos_session";
+  const cookieName = config.networkId === "atlantic-testnet"
+    ? "pharos_session_atlantic"
+    : "pharos_session";
   const acceptedOrigin = (req) =>
     !req.headers.origin ||
     [

@@ -1,10 +1,10 @@
-import { configFromEnv } from "../backend/src/config.js";
+import { configFromEnv, configForNetwork, selectedNetwork } from "../backend/src/config.js";
 import { createContext } from "../backend/src/context.js";
 import { createApp } from "../backend/src/app.js";
 import { Store } from "../backend/src/database.js";
 import { SupabaseState } from "../backend/src/infrastructure/supabaseState.js";
 
-let localHandler;
+const localHandlers = new Map();
 
 function configuration() {
   const deploymentOrigin = process.env.VERCEL_URL
@@ -36,11 +36,20 @@ export default async function pharosApi(request, response) {
     url.searchParams.delete("path");
     request.url = `/api/${path.replace(/^\/+/, "")}${url.search}`;
   }
-  const config = configuration();
+  const base = configuration();
+  let networkId;
+  try { networkId = selectedNetwork(request.headers["x-pharos-network"], base.networkId); }
+  catch {
+    response.statusCode = 400;
+    response.setHeader("content-type", "application/json; charset=utf-8");
+    return response.end(JSON.stringify({ error: { code: "INVALID_NETWORK", message: "Select mainnet or atlantic-testnet" } }));
+  }
+  const config = configForNetwork(base, networkId);
   const remoteState = new SupabaseState(config);
   if (!remoteState.enabled) {
-    localHandler ||= createApp(createContext(config)).app;
-    return localHandler(request, response);
+    if (!localHandlers.has(networkId))
+      localHandlers.set(networkId, createApp(createContext(config)).app);
+    return localHandlers.get(networkId)(request, response);
   }
   const store = new Store(":memory:");
   let ctx;

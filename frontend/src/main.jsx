@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from "react";
+import React, { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
@@ -12,7 +12,7 @@ import {
   Menu,
   Search,
 } from "lucide-react";
-import { api, setToken } from "./api.js";
+import { api, setToken, setNetwork } from "./api.js";
 import "./styles.css";
 import Login from "./login.jsx";
 const Workspace = lazy(() => import("./workspace.jsx"));
@@ -37,13 +37,22 @@ function App() {
     [mobile, setMobile] = useState(false),
     [jobs, setJobs] = useState([]),
     [auth, setAuth] = useState(null),
-    [walletProvider, setWalletProvider] = useState(null);
-  const refresh = async () => {
+    [walletProvider, setWalletProvider] = useState(null),
+    [walletChain, setWalletChain] = useState(null),
+    [networkChoice, setNetworkChoice] = useState(() => {
+      try {
+        const saved = localStorage.getItem("pharos:network");
+        return ["mainnet", "atlantic-testnet"].includes(saved) ? saved : "";
+      } catch { return ""; }
+    });
+  const generation = useRef(0);
+  const refresh = async (expectedGeneration = generation.current) => {
     const results = await Promise.allSettled([
       api("/health"),
       api("/history"),
       api("/jobs"),
     ]);
+    if (expectedGeneration !== generation.current) return;
     results.forEach((r, i) => {
       if (r.status === "fulfilled")
         [setHealth, setHistory, setJobs][i](r.value);
@@ -51,6 +60,7 @@ function App() {
     });
   };
   useEffect(() => {
+    setNetwork(networkChoice);
     api("/auth/status")
       .then((s) => {
         setAuth(s);
@@ -60,6 +70,8 @@ function App() {
       .then((b) => {
         if (!b) return;
         setBoot(b);
+        setNetworkChoice(b.networkId);
+        setNetwork(b.networkId);
         setToken(b.csrf);
         refresh();
       })
@@ -69,16 +81,20 @@ function App() {
     return () => window.removeEventListener("hashchange", nav);
   }, []);
   useEffect(() => {
-    if (auth?.required && !auth.authenticated) return <Login />;
     if (!boot) return;
     const timer = setInterval(refresh, 30000);
     return () => clearInterval(timer);
   }, [boot]);
   useEffect(() => {
     const changed = (accounts) => setAccount(accounts[0] || "");
+    const chainChanged = (chain) => setWalletChain(Number(BigInt(chain)));
     const provider = walletProvider || window.ethereum;
     provider?.on?.("accountsChanged", changed);
-    return () => provider?.removeListener?.("accountsChanged", changed);
+    provider?.on?.("chainChanged", chainChanged);
+    return () => {
+      provider?.removeListener?.("accountsChanged", changed);
+      provider?.removeListener?.("chainChanged", chainChanged);
+    };
   }, [walletProvider]);
   useEffect(() => {
     const select = (provider) => {
@@ -94,6 +110,62 @@ function App() {
     return () =>
       window.removeEventListener("eip6963:announceProvider", announced);
   }, []);
+  async function ensureWalletNetwork(target) {
+    const provider = walletProvider || window.ethereum;
+    if (!provider) return;
+    const expected = `0x${target.chainId.toString(16)}`;
+    let current = await provider.request({ method: "eth_chainId" });
+    if (current.toLowerCase() !== expected.toLowerCase()) {
+      try {
+        await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: expected }] });
+      } catch (error) {
+        if (error.code !== 4902) throw error;
+        await provider.request({ method: "wallet_addEthereumChain", params: [{
+          chainId: expected,
+          chainName: target.name,
+          nativeCurrency: { name: target.symbol, symbol: target.symbol, decimals: 18 },
+          rpcUrls: [target.walletRpc],
+          blockExplorerUrls: [target.explorer],
+        }] });
+      }
+      current = await provider.request({ method: "eth_chainId" });
+    }
+    const actual = Number(BigInt(current));
+    setWalletChain(actual);
+    if (actual !== target.chainId) throw new Error(`Switch your wallet to ${target.name} (chain ${target.chainId}).`);
+  }
+  async function changeNetwork(id) {
+    if (id === boot.networkId) return;
+    const currentGeneration = ++generation.current;
+    setError("");
+    setNetwork(id);
+    setNetworkChoice(id);
+    try { localStorage.setItem("pharos:network", id); } catch { /* Selection remains active for this tab. */ }
+    setToken("");
+    setBoot(null);
+    setHealth(null);
+    setHistory([]);
+    setJobs([]);
+    try {
+      const status = await api("/auth/status");
+      if (currentGeneration !== generation.current) return;
+      setAuth(status);
+      if (status.required && !status.authenticated) return;
+      const next = await api("/bootstrap");
+      if (currentGeneration !== generation.current) return;
+      setToken(next.csrf);
+      setBoot(next);
+      await refresh(currentGeneration);
+      if (account) {
+        try {
+          await ensureWalletNetwork(next.networks.find((item) => item.id === id));
+        } catch (walletError) {
+          setAccount("");
+          setError(`${walletError.message} Reconnect your wallet after switching.`);
+        }
+      }
+    } catch (e) { if (currentGeneration === generation.current) setError(e.message); }
+  }
   async function connect() {
     try {
       const provider = walletProvider || window.ethereum;
@@ -104,6 +176,7 @@ function App() {
       const accounts = await provider.request({
         method: "eth_requestAccounts",
       });
+      await ensureWalletNetwork(boot.networks.find((item) => item.id === boot.networkId));
       setAccount(accounts[0] || "");
     } catch (e) {
       setError(e.message);
@@ -111,13 +184,20 @@ function App() {
   }
   function disconnect() {
     setAccount("");
+    setWalletChain(null);
     setError("");
   }
+  if (auth?.required && !auth.authenticated) return <Login />;
   if (!boot)
     return (
       <main className="startup">
         <h1>Pharos</h1>
         <p>{error || "Loading application…"}</p>
+        {error && networkChoice === "atlantic-testnet" && (
+          <button onClick={() => { localStorage.removeItem("pharos:network"); location.reload(); }}>
+            Try Pharos Mainnet
+          </button>
+        )}
       </main>
     );
   const module = boot.modules.find((m) => m.id === page);
@@ -235,10 +315,16 @@ function App() {
                 Sign out
               </button>
             )}
-            <span>{boot.network.name}</span>
+            <label className="network-switch" aria-label="Active Pharos network">
+              <span>Network</span>
+              <select value={boot.networkId} onChange={(event) => changeNetwork(event.target.value)}>
+                {boot.networks.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
             <span
               className={`dot ${health?.rpc.status === "connected" ? "green" : ""}`}
             />
+            {account && walletChain !== null && walletChain !== boot.network.chainId && <span className="network-mismatch">Wallet on chain {walletChain}</span>}
             {account ? (
               <>
                 <button className="wallet-button" onClick={disconnect}>
@@ -274,7 +360,7 @@ function App() {
           {module ? (
             <Suspense fallback={<p>Loading module…</p>}>
               <Workspace
-                key={module.id}
+                key={`${boot.networkId}:${module.id}`}
                 module={module}
                 network={boot.network}
                 account={account}
@@ -316,7 +402,7 @@ function App() {
                       <span>Connections ready</span>
                       <strong>
                         {ready}
-                        <small>of 17</small>
+                        <small>of {boot.modules.length}</small>
                       </strong>
                     </div>
                     <div>
@@ -561,9 +647,9 @@ function App() {
                       Network: {boot.network.name} ({boot.network.chainId})
                     </p>
                     <p className="note">
-                      The hosted Chain MCP uses mainnet. On a self-hosted
-                      backend, configure optional credentials with environment
-                      variables; Vercel does not expose a server <code>.env</code> file.
+                      The hosted Chain MCP uses mainnet. Atlantic requires a matching
+                      testnet MCP endpoint; RPC and wallet features work without it.
+                      Server credentials remain in environment variables.
                     </p>
                   </section>
                   <section className="panel narrow">

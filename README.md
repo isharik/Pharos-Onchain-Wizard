@@ -8,7 +8,8 @@ The application is non-custodial: it never stores private keys or signs transact
 
 ## What it does
 
-- Reads live Pharos mainnet data through RPC and Chain MCP.
+- Switches between Pharos Mainnet and Atlantic Testnet from the top bar, with separate history, schedules, and feature inputs.
+- Reads live Pharos data through network-matched RPC; the hosted Chain MCP is available for mainnet.
 - Searches canonical Pharos developer documentation with source links.
 - Runs configurable on-chain decision and monitoring workflows.
 - Simulates transactions before wallet submission.
@@ -74,7 +75,7 @@ npm run test:live
 
 Copy `.env.example` to `.env` to configure optional services such as Discord, Telegram, a remote Docs MCP, authentication, or an alternate network. Keep all secrets server-side; never commit `.env` or place secrets in frontend variables.
 
-Default network: Pharos Mainnet, chain ID `1672`, RPC `https://rpc.pharos.xyz`, native token `PROS`.
+Default network: Pharos Mainnet, chain ID `1672`, RPC `https://rpc.pharos.xyz`, native token `PROS`. Select **Pharos Atlantic** in the top bar for testnet (chain ID `688689`, RPC `https://atlantic.dplabs-internal.com`, native token `PHRS`). The connected browser wallet is prompted to switch or add the selected chain. A testnet Chain MCP endpoint is not provided by the hosted mainnet MCP; set `CHAIN_MCP_TESTNET_URL` and, if required, `CHAIN_MCP_TESTNET_TOKEN` for testnet Chain MCP features. RPC and wallet-backed workflows can run on Atlantic without Chain MCP. If you override a network RPC, verify that its returned chain ID matches the selected chain.
 
 ## Free Vercel deployment with durable state
 
